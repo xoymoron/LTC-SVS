@@ -4,9 +4,9 @@
 
 Minjun Kim · Yonsei University
 
-This is the English listening page for *Adding Local Technique Control to a Pretrained Singing Voice Synthesis Model*. Select an add or remove request, a technique, a phrase, and a model. Compare the actual singing, the original SoulX-Singer output and the selected model. The interface includes synchronized mel views, target-region playback, per-phrase measurements, a singer reference and a randomized A/B comparison.
+This is the English listening page for *Adding Local Technique Control to a Pretrained Singing Voice Synthesis Model*. Select an add or remove request, a technique, a phrase, and a model. Compare the actual singing, the original SoulX-Singer output and the selected model. The interface includes synchronized mel views, target-region playback, per-phrase measurements and a singer reference.
 
-The listening panel contains 36 addition and 36 removal regions, plus one extra vibrato-removal example excluded from the evaluation statistics. Each region includes four guidance settings for each of the five model choices.
+The listening panel contains 36 addition and 36 removal regions, plus one extra vibrato-removal example excluded from the evaluation statistics. Each region includes four guidance settings for each of the four models in the paper (E, E+C, E+C+Enc and E+LoRA). Phrases marked ★ in the menu are the examples played in the talk.
 
 ## Audio and attribution
 

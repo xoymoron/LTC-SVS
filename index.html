@@ -19,7 +19,7 @@ canvas{width:100%;height:clamp(165px,16vw,225px);display:block}.legend{margin:8p
 #active{font-size:13px}.metrics{margin:22px 0}.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 9px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
 thead th{font-size:12px;color:var(--muted)}td.model{font-weight:700;color:var(--green)}.asr{margin-top:10px;display:grid;grid-template-columns:max-content 1fr;gap:5px 12px;font-size:14px}.asr dt{color:var(--muted)}.asr dd{margin:0;overflow-wrap:anywhere}
-details{padding:9px 0}summary{cursor:pointer}.blind{border-top:1px solid var(--line);padding-top:12px}.blind button{margin:3px 3px 3px 0}
+details{padding:9px 0}summary{cursor:pointer}
 @media(max-width:900px){.choices{grid-template-columns:1fr 1fr}.graphs{gap:5px}.panel{padding:5px}.panel-head{min-height:55px}}@media(max-width:600px){main{padding-top:16px}.graphs{grid-template-columns:1fr}.panel-head{min-height:30px}.panel{padding:7px}canvas{height:165px}.choices{gap:7px}.key{margin-left:0}.player-row audio{width:100%}}
 
 .study { margin: 10px 0 28px; }
@@ -31,7 +31,9 @@ details{padding:9px 0}summary{cursor:pointer}.blind{border-top:1px solid var(--l
 .listen-title { margin-bottom: 12px; }
 .section-head h3 { margin: 0; font-size: 20px; letter-spacing: -.035em; }
 #caseTitle { margin-bottom: 7px; }
-.blind { margin-top: 14px; }
+.arch { margin: 0 0 36px; max-width: 760px; }
+.arch img { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; }
+.arch figcaption { margin-top: 9px; font-size: 14px; line-height: 1.5; color: var(--muted); }
 
 </style>
 </head>
@@ -46,14 +48,18 @@ details{padding:9px 0}summary{cursor:pointer}.blind{border-top:1px solid var(--l
   <h2 id="abstract-title">Abstract</h2>
   <p>Can a singing voice model add vibrato, falsetto, or breathiness to a few words while preserving the rest of a performance? We adapt SoulX-Singer to accept a technique label on each word. We train the label embeddings and score encoder on 5,415 English and Mandarin clips from GTSinger while keeping the flow decoder frozen. During synthesis, a guidance scale controls how strongly the model follows an ON or OFF request. We evaluated edits in 3,310 target regions from two held-out singers. At the strongest guidance, vibrato ON increased pitch modulation on average. Breathiness ON and OFF both lowered the harmonics-to-noise ratio, showing that the two commands did not produce opposite acoustic changes.</p>
 </section>
-<!-- Architecture figure goes between the abstract and the listening examples. -->
+<figure class="arch">
+  <img src="fig/architecture.png" width="1507" height="413" alt="Lyrics and notes pass through the score encoder. A technique vector is added to the score features before the flow decoder, which also takes a reference and noise, and the vocoder produces audio. The technique vector and score encoder are shaded as trained.">
+  <figcaption><strong>Figure 1.</strong> Where a local command enters SoulX-Singer. The technique vector <i>e</i><sub><i>k,s</i></sub> is added to the frame-expanded score features of the chosen words. Shaded blocks are trained, and the score encoder is trained only in E+C+Enc. Decoder and vocoder stay frozen except in the LoRA baseline.</figcaption>
+</figure>
 <section aria-labelledby="listen-title">
 <h2 id="listen-title" class="listen-title">Listening examples</h2>
+<p class="note">Examples were selected by measured effect size and are not representative of the average. The paper reports results over all target regions.</p>
 <div class="choices">
   <label>Edit<select id="mode"><option value="remove">Remove technique (ON → OFF)</option><option value="add">Add technique (OFF → ON)</option></select></label>
   <label>Technique<select id="tech"><option value="vibrato">Vibrato</option><option value="falsetto">Falsetto</option><option value="breathiness">Breathiness</option></select></label>
   <label>Phrase<select id="case"></select></label>
-  <label>Model<select id="arm"><option value="fm">Embedding only</option><option value="contrast">Embedding + contrast</option><option value="global">Full score encoder + contrast</option><option value="local">Local score encoder + contrast</option><option value="lora">Decoder LoRA</option></select></label>
+  <label>Model<select id="arm"><option value="fm">E · Embedding only</option><option value="contrast">E+C · Embedding + contrast</option><option value="global">E+C+Enc · Score encoder + contrast</option><option value="lora">E+LoRA · Decoder LoRA</option></select></label>
 </div>
 <div class="bar">
   <div class="tools"><strong>Guidance</strong><div id="gains" role="group" aria-label="Technique command and guidance strength"></div></div>
@@ -69,10 +75,6 @@ details{padding:9px 0}summary{cursor:pointer}.blind{border-top:1px solid var(--l
 <p id="plot-error" class="note" role="status" hidden></p>
 <div class="player-row">
   <audio id="player" controls preload="metadata" aria-label="Audio comparison player"></audio><span id="active" aria-live="polite"></span><button data-audio="ref">Play singer reference</button>
-</div>
-<div class="blind">
-  <strong>Blind A/B comparison</strong> <span id="blindPair" class="note"></span><br>
-  <button id="shuffle">Shuffle</button><button id="aa">Play A</button><button id="bb">Play B</button><button id="reveal">Reveal conditions</button> <span id="answer" aria-live="polite"></span>
 </div>
 <section class="metrics" aria-labelledby="metric-heading">
   <div class="section-head"><h3 id="metric-heading">Phrase measurements</h3><span class="note">Δ is the change from the same model with no label.</span></div>
@@ -92,18 +94,19 @@ details{padding:9px 0}summary{cursor:pointer}.blind{border-top:1px solid var(--l
 "use strict";
 const el=id=>document.getElementById(id),mode=el("mode"),tech=el("tech"),arm=el("arm"),choice=el("case"),crop=el("crop"),player=el("player");
 const gains=["0","2","4","8"],plots=["realPlot","nativePlot","modelPlot"];
-let gain="2",lastGain="2",row,atlas=null,ab=[],playEnd=Infinity,serial=0;
+const picked=new Set(["t70","t04","t27"]); // examples shown in the talk slides
+let gain="2",row,atlas=null,playEnd=Infinity,serial=0;
 const current=(g=gain)=>row.conditions[arm.value+"-"+g];
 const gainLabel=g=>g==="0"?"No label":(mode.value==="add"?"ON":"OFF")+" ×"+g;
 const selectedName=()=>arm.selectedOptions[0].text+" · "+gainLabel(gain);
 const span=()=>crop.checked?[Math.max(0,row.start-.35),Math.min(row.duration,row.end+.35)]:[0,row.duration];
 function stop(){serial++;player.pause();player.onloadedmetadata=null;player.removeAttribute("src");player.load();playEnd=Infinity;el("active").textContent=""}
-function sound(kind,g=gain,blindLabel=""){
+function sound(kind,g=gain){
   const id=++serial,idx=kind==="real"?0:kind==="native"?1:current(g).idx,isRef=kind==="ref";
   const [start,end]=isRef?[0,Infinity]:span(); player.pause();playEnd=end;
   player.onloadedmetadata=()=>{if(id!==serial)return;player.currentTime=start;player.play().catch(()=>{})};
   player.volume=isRef?1:row.volumes[idx]; player.src=isRef?row.ref:row.paths[idx];
-  el("active").textContent=blindLabel||({real:"Recorded singing",native:"Original SoulX",ref:"Singer reference",model:arm.selectedOptions[0].text+" · "+gainLabel(g)})[kind];player.load();
+  el("active").textContent=({real:"Recorded singing",native:"Original SoulX",ref:"Singer reference",model:arm.selectedOptions[0].text+" · "+gainLabel(g)})[kind];player.load();
 }
 player.ontimeupdate=()=>{if(!player.paused&&player.currentTime>=playEnd)player.pause()};
 player.onerror=()=>{if(player.getAttribute("src"))el("active").textContent="Unable to load the audio. Please try again."};
@@ -144,11 +147,10 @@ function table(){
   }
   el("lyrics").textContent=cur.lyric||"—";el("transcript").textContent=cur.asr||"—";
 }
-function shuffle(){ab=["0",lastGain];if(Math.random()<.5)ab.reverse();el("answer").textContent="";el("blindPair").textContent="No label / "+gainLabel(lastGain)}
 function condition(){
   stop();el("modelTitle").textContent=selectedName();el("metricTitle").textContent=selectedName();
   for(const b of el("gains").children){b.textContent=gainLabel(b.value);b.setAttribute("aria-pressed",String(b.value===gain))}
-  table();draw(el("modelPlot"),current().idx);shuffle();hash();
+  table();draw(el("modelPlot"),current().idx);hash();
 }
 function hash(){try{history.replaceState(null,"","#"+new URLSearchParams({mode:mode.value,tech:tech.value,id:row.id,arm:arm.value,g:gain}))}catch{}}
 function phraseLabel(sample) {
@@ -172,16 +174,15 @@ function sample(){
   const image=new Image();atlas=image;image.onload=()=>{if(atlas===image)drawAll()};image.onerror=()=>{if(atlas===image){el("plot-error").textContent="Unable to load this spectrogram.";el("plot-error").hidden=false;}};image.src=row.atlas;
 }
 function list(id){choice.replaceChildren();for(const s of samples.filter(s=>s.mode===mode.value&&s.tech===tech.value)){
-  choice.add(new Option(phraseLabel(s)+" · "+s.singer,s.id));if(id&&(id===s.id||id===s.alias))choice.value=s.id;
+  choice.add(new Option((picked.has(s.id)?"★ ":"")+phraseLabel(s)+" · "+s.singer,s.id));if(id&&(id===s.id||id===s.alias))choice.value=s.id;
 }sample()}
-for(const g of gains){const b=document.createElement("button");b.value=g;b.onclick=()=>{gain=g;if(g!=="0")lastGain=g;condition();sound("model")};el("gains").append(b)}
+for(const g of gains){const b=document.createElement("button");b.value=g;b.onclick=()=>{gain=g;condition();sound("model")};el("gains").append(b)}
 for(const b of document.querySelectorAll("[data-audio]"))b.onclick=()=>sound(b.dataset.audio);
 mode.onchange=tech.onchange=()=>list();choice.onchange=sample;arm.onchange=condition;crop.onchange=()=>{stop();drawAll()};
-el("shuffle").onclick=shuffle;el("aa").onclick=()=>sound("model",ab[0],"A");el("bb").onclick=()=>sound("model",ab[1],"B");el("reveal").onclick=()=>{el("answer").textContent="A = "+gainLabel(ab[0])+" / B = "+gainLabel(ab[1])};
 const params=new URLSearchParams(location.hash.slice(1));
 if(params.get("mode")==="add")mode.value="add";
 if(["falsetto","breathiness","vibrato"].includes(params.get("tech")))tech.value=params.get("tech");
 if([...arm.options].some(o=>o.value===params.get("arm")))arm.value=params.get("arm");
-if(gains.includes(params.get("g"))){gain=params.get("g");if(gain!=="0")lastGain=gain}
+if(gains.includes(params.get("g")))gain=params.get("g")
 list(params.get("id"));new ResizeObserver(()=>drawAll()).observe(el("realPlot"));
 </script></body></html>
