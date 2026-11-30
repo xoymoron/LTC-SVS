@@ -94,7 +94,7 @@ details{padding:9px 0}summary{cursor:pointer}
 "use strict";
 const el=id=>document.getElementById(id),mode=el("mode"),tech=el("tech"),arm=el("arm"),choice=el("case"),crop=el("crop"),player=el("player");
 const gains=["0","2","4","8"],plots=["realPlot","nativePlot","modelPlot"];
-const picked=new Set(["t70","t04","t27"]); // examples shown in the talk slides
+const picked=new Set(["t70","t04","t27"]);
 let gain="2",row,atlas=null,playEnd=Infinity,serial=0;
 const current=(g=gain)=>row.conditions[arm.value+"-"+g];
 const gainLabel=g=>g==="0"?"No label":(mode.value==="add"?"ON":"OFF")+" ×"+g;
